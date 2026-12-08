@@ -1,5 +1,6 @@
 package com.example.advancedcalculator.module.relation;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -21,14 +22,6 @@ import butterknife.BindView;
 import butterknife.ButterKnife;
 import butterknife.OnClick;
 
-/**
- * <pre>
- *      @author hurley
- *      date : 2018/11/18 下午10:07
- *      github : https://github.com/HurleyJames
- *      desc :
- * </pre>
- */
 public class RelationFragment extends BaseFragment implements RelationContract.View {
     private static final String TAG = "RelationFragment";
 
@@ -86,24 +79,16 @@ public class RelationFragment extends BaseFragment implements RelationContract.V
     @BindView(R.id.btn_equal)
     TextView mTvEqual;
 
-    /**
-     * 每次删除的字数
-     */
-    private int deleteNum = 4;
+    private static final int MAX_STEPS = 10;
 
     /**
-     * 点击次数
+     * Храним шаги цепочки в списке — удаление и очистка больше не зависят от длины строк
      */
-    private int count = 0;
+    private final List<String> mRelationSteps = new ArrayList<>();
+    private final List<Relation.ResultBean.RelationBean> mRelationList = new ArrayList<>();
+    private final RelationPresenter mPresenter = RelationPresenter.newInstance();
 
-    /**
-     * 最大点击次数
-     */
-    private int maxCount = 10;
-
-    private StringBuffer mRelation = new StringBuffer("");
-
-    private RelationPresenter mPresenter = RelationPresenter.newInstance();
+    private boolean isReverseMode = false;
 
     public static RelationFragment newInstance() {
         return new RelationFragment();
@@ -116,107 +101,123 @@ public class RelationFragment extends BaseFragment implements RelationContract.V
 
     @Override
     public void initViews() {
-        mRelation.append(getString(R.string.me));
+        Context context = getContext();
+        if (context != null && mRelationList.isEmpty()) {
+            mPresenter.getRelationByJSON(mRelationList, context);
+        }
+        renderChain();
     }
 
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         View root = inflater.inflate(getLayoutId(), container, false);
         ButterKnife.bind(this, root);
+        initViews();
         return root;
-    }
-
-    @Override
-    public void onActivityCreated(Bundle savedInstanceState) {
-        super.onActivityCreated(savedInstanceState);
     }
 
     @OnClick({R.id.btn_husband, R.id.btn_wife, R.id.btn_fathter, R.id.btn_mother,
             R.id.btn_bro1, R.id.btn_bro2, R.id.btn_sister1, R.id.btn_sister2,
             R.id.btn_son, R.id.btn_daughter, R.id.btn_AC, R.id.btn_del})
     public void onClickRelation(View view) {
-        String link = getString(R.string.link);
         switch (view.getId()) {
             case R.id.btn_husband:
-                mRelation.append(link).append(getString(R.string.husband1));
-                count++;
+                addStep(getString(R.string.husband1));
                 break;
             case R.id.btn_wife:
-                mRelation.append(link).append(getString(R.string.wife1));
-                count++;
+                addStep(getString(R.string.wife1));
                 break;
             case R.id.btn_fathter:
-                mRelation.append(link).append(getString(R.string.father));
-                count++;
+                addStep(getString(R.string.father));
                 break;
             case R.id.btn_mother:
-                mRelation.append(link).append(getString(R.string.mother));
-                count++;
+                addStep(getString(R.string.mother));
                 break;
             case R.id.btn_bro1:
-                mRelation.append(link).append(getString(R.string.brother1));
-                count++;
+                addStep(getString(R.string.brother1));
                 break;
             case R.id.btn_bro2:
-                mRelation.append(link).append(getString(R.string.brother2));
-                count++;
+                addStep(getString(R.string.brother2));
                 break;
             case R.id.btn_sister1:
-                mRelation.append(link).append(getString(R.string.sister1));
-                count++;
+                addStep(getString(R.string.sister1));
                 break;
             case R.id.btn_sister2:
-                mRelation.append(link).append(getString(R.string.sister2));
-                count++;
+                addStep(getString(R.string.sister2));
                 break;
             case R.id.btn_son:
-                mRelation.append(link).append(getString(R.string.son));
-                count++;
+                addStep(getString(R.string.son));
                 break;
             case R.id.btn_daughter:
-                mRelation.append(link).append(getString(R.string.daughter));
-                count++;
+                addStep(getString(R.string.daughter));
                 break;
             case R.id.btn_AC:
-                //清空文本内容
-                count = 0;
-                mRelation.delete(0, mRelation.length());
-                mRelation.append("我");
-                Log.e(TAG, mRelation.toString());
-
-                //清空称呼
+                mRelationSteps.clear();
                 mTvCall.setText("");
                 break;
             case R.id.btn_del:
-                count--;
-                //删除
-                if (mRelation.length() >= deleteNum) {
-                    mRelation.delete(mRelation.length() - 3, mRelation.length());
+                if (!mRelationSteps.isEmpty()) {
+                    mRelationSteps.remove(mRelationSteps.size() - 1);
                 }
                 break;
             default:
                 break;
         }
-        if (count > maxCount) {
-            mTvRelation.setText(getString(R.string.big_count));
-        } else {
-            mTvRelation.setText(mRelation);
+        renderChain();
+    }
+
+    @OnClick(R.id.btn_each_other)
+    public void onClickEachOther() {
+        isReverseMode = !isReverseMode;
+        mTvEachOther.setTextColor(getResources().getColor(isReverseMode ? R.color.orange : R.color.grey));
+        if (!mRelationSteps.isEmpty()) {
+            onClickEqual();
         }
     }
 
     @OnClick(R.id.btn_equal)
     public void onClickEqual() {
-        final List<Relation.ResultBean.RelationBean> relationList = new ArrayList<>();
-        mPresenter.getRelationByJSON(relationList, getContext());
-        if (mRelation.toString().equals(getString(R.string.me))) {
+        if (mRelationSteps.isEmpty()) {
             mTvCall.setText(getString(R.string.me));
-        } else {
-            String call = mPresenter.getRelationship(mRelation, relationList);
-            Log.e(TAG, "关系：" + mRelation);
-            Log.e(TAG, "最终称呼：" + call);
+            return;
+        }
+        if (mRelationSteps.size() > MAX_STEPS) {
+            mTvRelation.setText(getString(R.string.big_count));
+            return;
+        }
 
-            mTvCall.setText(call);
+        if (mRelationList.isEmpty() && getContext() != null) {
+            mPresenter.getRelationByJSON(mRelationList, getContext());
+        }
+
+        StringBuffer chainBuffer = buildChainBuffer();
+        String call = mPresenter.getRelationship(chainBuffer, mRelationList);
+        Log.e(TAG, "关系：" + chainBuffer + " | 最终称呼：" + call);
+        mTvCall.setText(call);
+    }
+
+    private void addStep(String relation) {
+        if (mRelationSteps.size() < MAX_STEPS) {
+            mRelationSteps.add(relation);
+        } else {
+            mTvRelation.setText(getString(R.string.big_count));
         }
     }
 
+    private void renderChain() {
+        if (mRelationSteps.size() > MAX_STEPS) {
+            mTvRelation.setText(getString(R.string.big_count));
+        } else {
+            mTvRelation.setText(buildChainBuffer());
+        }
+    }
+
+    private StringBuffer buildChainBuffer() {
+        String link = getString(R.string.link);
+        StringBuffer sb = new StringBuffer(getString(R.string.me));
+        for (String step : mRelationSteps) {
+            sb.append(link).append(step);
+        }
+        return sb;
+    }
 }
